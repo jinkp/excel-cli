@@ -115,3 +115,56 @@ def test_build_renders_human_readable_output_and_keeps_export_behavior(tmp_path)
     assert (output_dir / "sheets" / "Reporte.md").exists()
     assert (output_dir / "samples" / "Ventas.csv").exists()
     assert (output_dir / "samples" / "Reporte.csv").exists()
+
+
+def test_build_can_limit_exported_formulas_for_large_workbooks(tmp_path) -> None:
+    workbook_path = tmp_path / "build-limited.xlsx"
+    output_dir = tmp_path / "context-limited"
+
+    workbook = Workbook()
+    ventas = workbook.active
+    ventas.title = "Ventas"
+    ventas.append(["Base", "Total"])
+    ventas.append([10, "=A2*2"])
+    ventas.append([20, "=A3*2"])
+
+    reporte = workbook.create_sheet("Reporte")
+    reporte.append(["Valor"])
+    reporte.append(["=Ventas!B2"])
+    reporte.append(["=Ventas!B3"])
+
+    workbook.save(workbook_path)
+
+    result = runner.invoke(
+        app,
+        [
+            "build",
+            str(workbook_path),
+            "--output-dir",
+            str(output_dir),
+            "--fast",
+            "--max-formulas",
+            "2",
+            "--max-formulas-per-sheet",
+            "1",
+            "--json",
+        ],
+        terminal_width=200,
+    )
+
+    assert result.exit_code == 0, result.output
+
+    payload = json.loads(result.output)
+    context = payload["context"]
+    assert context["formula_stats"] == {
+        "detected_total": 4,
+        "exported_total": 2,
+        "truncated": True,
+        "truncated_sheets": ["Reporte", "Ventas"],
+    }
+    assert [formula["cell_address"] for formula in context["formulas"]] == ["B2", "A2"]
+    assert context["workbook"]["sheets"][0]["formulas_count"] == 2
+    assert context["workbook"]["sheets"][1]["formulas_count"] == 2
+
+    exported_formulas = json.loads((output_dir / "formulas_index.json").read_text(encoding="utf-8"))
+    assert len(exported_formulas) == 2

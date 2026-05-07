@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
 from excel_context.domain.contracts import WorksheetProfiler
@@ -19,7 +20,7 @@ class OpenpyxlWorksheetProfiler(WorksheetProfiler):
 
         used_range = None
         if row_count > 0 and column_count > 0:
-            used_range = f"A1:{worksheet.cell(row=row_count, column=column_count).coordinate}"
+            used_range = f"A1:{get_column_letter(column_count)}{row_count}"
 
         return SheetProfile(
             name=worksheet.title,

@@ -21,26 +21,26 @@ class OpenpyxlFormulaExtractor(FormulaAnalyzer):
                 if not (isinstance(cell.value, str) and cell.value.startswith("=")):
                     continue
 
-                formula = cell.value
-                functions = self._reference_parser.extract_functions(formula)
-                references = self._reference_parser.extract_references(formula)
-                referenced_sheets = self._reference_parser.extract_referenced_sheets(formula)
-                complexity_score = self._estimate_complexity(functions, referenced_sheets, formula)
-
-                records.append(
-                    FormulaRecord(
-                        sheet_name=sheet_name,
-                        cell_address=cell.coordinate,
-                        formula=formula,
-                        function_names=functions,
-                        references=references,
-                        referenced_sheets=referenced_sheets,
-                        complexity_score=complexity_score,
-                        complexity_level=self._map_complexity(complexity_score),
-                    )
-                )
+                records.append(self.build_record(sheet_name, cell.coordinate, cell.value))
 
         return records
+
+    def build_record(self, sheet_name: str, cell_address: str, formula: str) -> FormulaRecord:
+        functions = self._reference_parser.extract_functions(formula)
+        references = self._reference_parser.extract_references(formula)
+        referenced_sheets = self._reference_parser.extract_referenced_sheets(formula)
+        complexity_score = self._estimate_complexity(functions, referenced_sheets, formula)
+
+        return FormulaRecord(
+            sheet_name=sheet_name,
+            cell_address=cell_address,
+            formula=formula,
+            function_names=functions,
+            references=references,
+            referenced_sheets=referenced_sheets,
+            complexity_score=complexity_score,
+            complexity_level=self._map_complexity(complexity_score),
+        )
 
     def _estimate_complexity(
         self,

@@ -25,6 +25,12 @@ Para trabajar tambien con herramientas de desarrollo:
 python -m pip install -e .[dev]
 ```
 
+Para preparar la generacion de un ejecutable standalone con PyInstaller:
+
+```bash
+python -m pip install -e .[dist]
+```
+
 ## Uso recomendado en este entorno
 
 En este workspace, la forma mas confiable de ejecutar el CLI es:
@@ -71,13 +77,27 @@ Ejecuta el flujo completo y exporta el context pack al directorio de salida, inc
 ```bash
 python -m excel_context build archivo.xlsx
 python -m excel_context build archivo.xlsx --output-dir salida
+python -m excel_context build archivo.xlsx --fast
+python -m excel_context build archivo.xlsx --max-formulas 5000 --max-formulas-per-sheet 300
 python -m excel_context build archivo.xlsx --output-dir salida --json
 ```
+
+Para workbooks gigantes, `--fast` aplica un limite pragmatico al inventario exportado de formulas y activa un **sampleo inteligente** por hoja: en vez de tomar siempre las primeras N formulas encontradas, el CLI puntua cada candidato y selecciona la muestra mas representativa dentro del presupuesto disponible. Los criterios de prioridad son, en orden descendente:
+
+1. Referencias cruzadas entre hojas (maximo valor estructural para el contexto).
+2. Funciones criticas: `SUMIFS`, `VLOOKUP`, `XLOOKUP`, `INDEX`, `MATCH`, `INDIRECT`, `OFFSET`, `COUNTIFS`, `IFERROR`.
+3. Zona de ultima columna (20 % derecho del rango usado), donde suelen estar los totales y reglas derivadas.
+4. Primera ocurrencia de un patron de formula unico (diversidad de logica).
+
+Las formulas con igual puntaje mantienen el orden de descubrimiento original para que la salida sea determinista. El CLI sigue recorriendo el workbook completo para contar formulas reales por hoja; solo la exportacion al context pack queda limitada. Si necesitas ajustar los topes, usa `--max-formulas` y `--max-formulas-per-sheet`.
 
 ## Opciones comunes
 
 - `--json`: imprime la salida estructurada en JSON en vez del formato legible para consola.
 - `--output-dir`: solo aplica a `build`. Por defecto usa `.context`.
+- `--fast`: solo aplica a `build`. Activa topes por defecto para exportacion de formulas (`2000` global, `200` por hoja).
+- `--max-formulas`: solo aplica a `build`. Limita cuantas formulas se exportan al context pack.
+- `--max-formulas-per-sheet`: solo aplica a `build`. Limita cuantas formulas se exportan por hoja.
 
 ## Estructura de salida de `.context/`
 
@@ -102,6 +122,7 @@ Resumen de cada archivo:
 
 - `workbook_structure.json`: perfil del workbook y de sus hojas.
 - `formulas_index.json`: formulas extraidas con metadata.
+- Cuando `build` corre con limites de formulas, `formulas_index.json` y el grafo reflejan solo las formulas exportadas, no necesariamente el total real del workbook.
 - `dependency_graph.json`: aristas entre hojas y cantidad de ocurrencias.
 - `workbook_summary.md`: resumen markdown del workbook.
 - `dependency_graph.mmd`: grafo Mermaid listo para renderizar fuera del CLI.
@@ -115,6 +136,7 @@ Resumen de cada archivo:
 - Las referencias dentro de la misma hoja no generan aristas en `graph`.
 - `graph` y `build` generan JSON y Mermaid, pero NO exportan PNG ni diagramas renderizados.
 - `build` exporta documentos por hoja y samples CSV, pero NO genera carpetas `graphs/` separadas ni muestras avanzadas (ultimas filas, aleatorias o filas filtradas por formulas).
+- `build` ahora evita pasadas redundantes del workbook, pero en workbooks enormes el tiempo base sigue dependiendo del streaming completo de celdas con `openpyxl`.
 - La deteccion de headers toma la primera fila no vacia dentro de las primeras 5 filas de cada hoja.
 - La clasificacion de rol de hoja (`catalog`, `transaction`, `dashboard`, `unknown`) es heuristica.
 - Se analiza la formula como texto; el CLI no recalcula formulas de Excel.
@@ -134,4 +156,32 @@ Para validar solo el comportamiento del CLI:
 python -m pytest tests/test_summary_cli.py tests/test_formulas_cli.py tests/test_graph_cli.py tests/test_build_cli.py
 ```
 
-Estado verificado al actualizar este README: los 11 tests del CLI pasan en este entorno.
+Estado verificado al actualizar este README: los 32 tests pasan en este entorno (21 existentes + 11 nuevos tests del sampleo inteligente en `tests/test_formula_sampler.py`).
+
+## Generar `excel-context.exe` con PyInstaller
+
+El proyecto ya queda preparado para empaquetar un binario standalone de Windows.
+
+### Opcion rapida
+
+```powershell
+pwsh -File .\scripts\build-exe.ps1 -Clean
+```
+
+Esto:
+- instala la dependencia de distribucion (`pyinstaller`),
+- limpia `build/` y `dist/` si lo pides con `-Clean`,
+- genera `dist\excel-context.exe`.
+
+### Opcion manual
+
+```bash
+python -m pip install -e .[dist]
+python -m PyInstaller --noconfirm --clean excel-context.spec
+```
+
+### Notas de distribucion
+
+- El binario generado es para la plataforma donde lo construyes. Si quieres un `.exe`, debes construirlo en Windows.
+- El ejecutable empaqueta el CLI, pero sigue leyendo y escribiendo archivos en el filesystem normal del usuario.
+- Antes de distribuirlo, conviene validar con workbooks reales y revisar que `build` pueda crear `.context/` donde el usuario tenga permisos.

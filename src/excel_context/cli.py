@@ -11,7 +11,11 @@ from excel_context.bootstrap import (
     build_extract_formulas_use_case,
     build_summarize_workbook_use_case,
 )
-from excel_context.config import DEFAULT_OUTPUT_DIR
+from excel_context.config import (
+    DEFAULT_OUTPUT_DIR,
+    FAST_BUILD_MAX_FORMULAS,
+    FAST_BUILD_MAX_FORMULAS_PER_SHEET,
+)
 from excel_context.presentation.console import console
 from excel_context.presentation.formatters import (
     dump_json,
@@ -101,9 +105,40 @@ def graph(
 def build(
     workbook_path: WorkbookPathArgument,
     output_dir: Path = typer.Option(DEFAULT_OUTPUT_DIR, "--output-dir", help="Directorio de salida."),
+    fast: bool = typer.Option(
+        False,
+        "--fast",
+        help="Limita la exportacion de formulas para acelerar workbooks gigantes.",
+    ),
+    max_formulas: int | None = typer.Option(
+        None,
+        "--max-formulas",
+        min=1,
+        help="Maximo global de formulas a exportar en el context pack.",
+    ),
+    max_formulas_per_sheet: int | None = typer.Option(
+        None,
+        "--max-formulas-per-sheet",
+        min=1,
+        help="Maximo de formulas a exportar por hoja en el context pack.",
+    ),
     as_json: bool = typer.Option(False, "--json", help="Imprime la salida en JSON."),
 ) -> None:
-    result = build_build_context_use_case().execute(workbook_path, output_dir)
+    effective_max_formulas = max_formulas
+    effective_max_formulas_per_sheet = max_formulas_per_sheet
+
+    if fast:
+        if effective_max_formulas is None:
+            effective_max_formulas = FAST_BUILD_MAX_FORMULAS
+        if effective_max_formulas_per_sheet is None:
+            effective_max_formulas_per_sheet = FAST_BUILD_MAX_FORMULAS_PER_SHEET
+
+    result = build_build_context_use_case().execute(
+        workbook_path,
+        output_dir,
+        max_formulas=effective_max_formulas,
+        max_formulas_per_sheet=effective_max_formulas_per_sheet,
+    )
     exported_files = result.exported_files
 
     if as_json:

@@ -3,11 +3,27 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
-from .models import ContextPack, FormulaRecord, SheetDependency, SheetProfile, WorkbookProfile
+from .models import (
+    ContextPack,
+    FormulaRecord,
+    SheetDependency,
+    SheetProfile,
+    WorkbookProfile,
+    WorkbookScanResult,
+)
 
 
 class WorkbookReader(Protocol):
     def open(self, workbook_path: Path) -> object: ...
+
+
+class WorkbookContextBuilder(Protocol):
+    def scan(
+        self,
+        workbook_path: Path,
+        max_formulas: int | None = None,
+        max_formulas_per_sheet: int | None = None,
+    ) -> WorkbookScanResult: ...
 
 
 class WorksheetProfiler(Protocol):

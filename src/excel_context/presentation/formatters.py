@@ -92,14 +92,23 @@ def format_graph(workbook_name: str, dependencies: list[SheetDependency]) -> lis
 
 
 def format_build(output_dir: Path, context: ContextPack, exported_files: list[str]) -> list[object]:
+    formula_line = f"Formulas: {context.formula_stats.detected_total}"
+    if context.formula_stats.truncated:
+        formula_line = (
+            f"Formulas exportadas: {context.formula_stats.exported_total}/{context.formula_stats.detected_total} (limitado)"
+        )
+
     summary_lines = [
         f"Archivo: {context.workbook.file_name}",
         f"Salida: {output_dir}",
         f"Hojas: {context.workbook.sheet_count}",
-        f"Formulas: {len(context.formulas)}",
+        formula_line,
         f"Dependencias: {len(context.dependencies)}",
         f"Archivos exportados: {len(exported_files)}",
     ]
+
+    if context.formula_stats.truncated_sheets:
+        summary_lines.append(f"Hojas truncadas: {', '.join(context.formula_stats.truncated_sheets)}")
 
     files_table = Table(title="Archivos exportados", show_lines=False)
     files_table.add_column("Archivo")

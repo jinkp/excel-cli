@@ -8,6 +8,7 @@ from excel_context.app.extract_formulas import ExtractFormulas
 from excel_context.app.summarize_workbook import SummarizeWorkbook
 from excel_context.infrastructure.excel.formula_extractor import OpenpyxlFormulaExtractor
 from excel_context.infrastructure.excel.reference_parser import ExcelReferenceParser
+from excel_context.infrastructure.excel.workbook_context_builder import OpenpyxlWorkbookContextBuilder
 from excel_context.infrastructure.excel.workbook_reader import OpenpyxlWorkbookReader
 from excel_context.infrastructure.excel.worksheet_profiler import OpenpyxlWorksheetProfiler
 from excel_context.infrastructure.exporters.context_pack_exporter import ContextPackExporter
@@ -24,6 +25,7 @@ class ServiceRegistry:
     workbook_reader: OpenpyxlWorkbookReader
     worksheet_profiler: OpenpyxlWorksheetProfiler
     formula_analyzer: OpenpyxlFormulaExtractor
+    workbook_context_builder: OpenpyxlWorkbookContextBuilder
     dependency_graph_builder: FormulaDependencyGraphBuilder
     sheet_role_classifier: HeuristicSheetRoleClassifier
     context_exporter: ContextPackExporter
@@ -37,13 +39,17 @@ def build_services() -> ServiceRegistry:
         workbook_reader=workbook_reader,
         worksheet_profiler=OpenpyxlWorksheetProfiler(),
         formula_analyzer=OpenpyxlFormulaExtractor(reference_parser),
+        workbook_context_builder=OpenpyxlWorkbookContextBuilder(
+            workbook_reader=workbook_reader,
+            formula_analyzer=OpenpyxlFormulaExtractor(reference_parser),
+        ),
         dependency_graph_builder=FormulaDependencyGraphBuilder(),
         sheet_role_classifier=HeuristicSheetRoleClassifier(),
         context_exporter=ContextPackExporter(
             json_exporter=JsonExporter(),
             markdown_exporter=MarkdownExporter(),
             mermaid_renderer=MermaidRenderer(),
-            sample_csv_exporter=SampleCsvExporter(workbook_reader),
+            sample_csv_exporter=SampleCsvExporter(),
         ),
     )
 
@@ -75,14 +81,7 @@ def build_build_context_use_case() -> BuildContext:
     services = build_services()
 
     return BuildContext(
-        summarize_workbook=SummarizeWorkbook(
-            workbook_reader=services.workbook_reader,
-            worksheet_profiler=services.worksheet_profiler,
-        ),
-        extract_formulas=ExtractFormulas(
-            workbook_reader=services.workbook_reader,
-            formula_analyzer=services.formula_analyzer,
-        ),
+        workbook_context_builder=services.workbook_context_builder,
         dependency_graph_builder=services.dependency_graph_builder,
         sheet_role_classifier=services.sheet_role_classifier,
         context_exporter=services.context_exporter,
