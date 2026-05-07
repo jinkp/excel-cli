@@ -18,3 +18,7 @@ CRITICAL_EXCEL_FUNCTIONS = {
 
 DEFAULT_HEADER_SCAN_ROWS = 5
 DEFAULT_SAMPLE_SIZE = 10
+
+# UX display limits
+SUMMARY_MAX_VISIBLE_HEADERS = 4   # headers shown before collapsing to "+N más"
+SUMMARY_MAX_SHEET_NAME_LEN = 28   # chars before truncating sheet name with "…"

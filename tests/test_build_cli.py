@@ -168,3 +168,53 @@ def test_build_can_limit_exported_formulas_for_large_workbooks(tmp_path) -> None
 
     exported_formulas = json.loads((output_dir / "formulas_index.json").read_text(encoding="utf-8"))
     assert len(exported_formulas) == 2
+
+
+def test_build_human_output_shows_truncation_warning_when_fast(tmp_path) -> None:
+    """With --fast and explicit limits that trigger truncation, human output must show the warning panel."""
+    workbook_path = tmp_path / "build-warn.xlsx"
+    output_dir = tmp_path / "context-warn"
+
+    workbook = Workbook()
+    ventas = workbook.active
+    ventas.title = "Ventas"
+    ventas.append(["Base", "Total"])
+    ventas.append([10, "=A2*2"])
+    ventas.append([20, "=A3*2"])
+
+    reporte = workbook.create_sheet("Reporte")
+    reporte.append(["Valor"])
+    reporte.append(["=Ventas!B2"])
+    reporte.append(["=Ventas!B3"])
+
+    workbook.save(workbook_path)
+
+    result = runner.invoke(
+        app,
+        [
+            "build",
+            str(workbook_path),
+            "--output-dir",
+            str(output_dir),
+            "--fast",
+            "--max-formulas",
+            "2",
+            "--max-formulas-per-sheet",
+            "1",
+        ],
+        terminal_width=200,
+        color=False,
+    )
+
+    assert result.exit_code == 0, result.output
+    # Warning panel must appear
+    assert "Truncamiento" in result.output
+    assert "Modo" in result.output
+    # Must show exported vs detected counts
+    assert "2" in result.output
+    assert "4" in result.output
+    # Truncated sheets listed
+    assert "Ventas" in result.output
+    assert "Reporte" in result.output
+    # Rows for truncated sheets get the warning marker
+    assert "⚠" in result.output
